@@ -1,1 +1,0 @@
-/usr/bin/c++  -Wall -Wextra -O3 -DNDEBUG CMakeFiles/run_tests.dir/tests/test_orderbook.cpp.o -o run_tests 
