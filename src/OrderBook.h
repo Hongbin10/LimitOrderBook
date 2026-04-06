@@ -12,51 +12,51 @@
 #include "Trade.h"
 
 // ─────────────────────────────────────────────
-// OrderBook：整个系统的核心
+// OrderBook: The core of the entire system
 //
-// 内部两个主要结构：
+// Two main internal structures:
 //
-//  bids_  → 买单簿
-//    key:   价格（double）
-//    value: PriceLevel（该价格的所有买单队列）
-//    排序:  std::greater<double> = 降序，begin() = 最高买价
+//  bids_  → Buy order book
+//    key:   price (double)
+//    value: PriceLevel (queue of all buy orders at this price)
+//    sorting: std::greater<double> = descending order, begin() = highest bid price
 //
-//  asks_  → 卖单簿
-//    key:   价格（double）
+//  asks_  → Sell order book
+//    key:   price (double)
 //    value: PriceLevel
-//    排序:  默认升序，begin() = 最低卖价
+//    sorting: default ascending order, begin() = lowest ask price
 //
-//  为什么用 std::map 而不是 std::unordered_map？
-//    → map 内部红黑树，key 自动有序
-//    → 取 best bid/ask 直接 begin()，O(1)
-//    → unordered_map 无序，取最优价需要 O(n) 遍历
+//  Why use std::map instead of std::unordered_map?
+//    → map uses a red-black tree internally, with automatically ordered keys
+//    → Retrieving the best bid/ask directly via begin(), O(1)
+//    → unordered_map is unordered; retrieving the best price requires O(n) traversal
 //
-//  order_index_ → 订单快速查找表
+//  order_index_ → Fast order lookup table
 //    key:   order_id
-//    value: {指向 bids_/asks_ 中 PriceLevel 的引用, list iterator}
-//    用途:  cancel order 时 O(1) 直接定位，不用遍历整个 book
+//    value: {reference to PriceLevel in bids_/asks_, list iterator}
+//    Purpose: Locate directly in O(1) time when canceling an order, without traversing the entire book
 // ─────────────────────────────────────────────
 
-// order_index_ 里每条记录的结构
+// Structure for each entry in order_index_
 struct OrderLocation {
     Side side;
     double price;
-    std::list<Order>::iterator it;  // 直接指向 PriceLevel::orders 里的节点
+    std::list<Order>::iterator it;  // Points directly to the node in PriceLevel::orders
 };
 
 class OrderBook {
 public:
-    // ── 新增订单 ──────────────────────────────
-    // 返回产生的所有成交记录
+    // ── Add a new order ──────────────────────────────
+    // Returns all generated trade records
     std::vector<Trade> add_order(Order order) {
         std::vector<Trade> trades;
 
         if (order.type == OrderType::MARKET) {
-            // Market order：立即撮合，不挂单
+            // Market order: match immediately, no resting order
             match(order, trades);
-            // 剩余未成交部分直接丢弃（market order 不能挂单等待）
+            // Any unfilled remaining quantity is discarded (market orders cannot rest in the book)
         } else {
-            // Limit order：先尝试撮合，撮合不完的部分挂单
+            // Limit order: attempt to match first; any unfilled portion is placed in the book
             match(order, trades);
             if (order.quantity > 0) {
                 place_limit(order);
@@ -66,21 +66,21 @@ public:
         return trades;
     }
 
-    // ── 撤单 ──────────────────────────────────
-    // 面试考点：为什么 cancel 能做到 O(1)？
-    //   → order_index_ 存了直接指向 list 节点的 iterator
-    //   → std::list 的 erase(iterator) 是 O(1)
-    //   → 不需要遍历整个 book
+    // ── Cancel an order ──────────────────────────────────
+    // Interview key point: Why can cancel be done in O(1)?
+    //   → order_index_ stores an iterator pointing directly to the list node
+    //   → std::list::erase(iterator) is O(1)
+    //   → No need to traverse the entire book
     bool cancel_order(uint64_t order_id) {
         auto it = order_index_.find(order_id);
         if (it == order_index_.end()) {
-            return false;  // 边界case：cancel 不存在的 id，不能 crash
+            return false;  // Edge case: canceling a non-existent ID must not cause a crash
         }
 
         OrderLocation& loc = it->second;
 
-        // bids_ 和 asks_ 类型不同（comparator 不同），不能用三目运算符
-        // 必须分开处理
+        // bids_ and asks_ have different types (different comparators), so ternary operator cannot be used
+        // Must handle separately
         if (loc.side == Side::BUY) {
             auto& level = bids_.at(loc.price);
             level.remove(loc.it);
@@ -95,7 +95,7 @@ public:
         return true;
     }
 
-    // ── 查询 ──────────────────────────────────
+    // ── Queries ──────────────────────────────────
     std::optional<double> best_bid() const {
         if (bids_.empty()) return std::nullopt;
         return bids_.begin()->first;
@@ -106,7 +106,7 @@ public:
         return asks_.begin()->first;
     }
 
-    // bid/ask spread，交易员最关心的数字
+    // Bid/ask spread, the most important figure for traders
     std::optional<double> spread() const {
         auto b = best_bid();
         auto a = best_ask();
@@ -116,12 +116,12 @@ public:
 
     size_t order_count() const { return order_index_.size(); }
 
-    // 打印当前盘口（调试用）
+    // Print the current order book (for debugging)
     void print_top(int levels = 3) const {
         std::cout << "=== Order Book ===\n";
         std::cout << "  ASKS:\n";
         int i = 0;
-        // asks 升序，打印时反向（高价在上）
+        // Asks are in ascending order; print in reverse (higher prices on top)
         for (auto it = asks_.rbegin(); it != asks_.rend() && i < levels; ++it, ++i) {
             std::cout << "    " << it->first << "  qty=" << it->second.total_quantity << "\n";
         }
@@ -138,14 +138,14 @@ public:
     }
 
 private:
-    // bids 降序（最高买价在 begin()）
+    // Bids in descending order (highest bid at begin())
     std::map<double, PriceLevel, std::greater<double>> bids_;
-    // asks 升序（最低卖价在 begin()）
+    // Asks in ascending order (lowest ask at begin())
     std::map<double, PriceLevel> asks_;
-    // 全局订单索引：O(1) cancel
+    // Global order index for O(1) cancellation
     std::unordered_map<uint64_t, OrderLocation> order_index_;
 
-    // ── 挂单（limit order 未成交部分进入 book）──
+    // ── Place a resting limit order (unfilled portion of a limit order enters the book) ──
     void place_limit(const Order& order) {
         if (order.side == Side::BUY) {
             if (bids_.find(order.price) == bids_.end())
@@ -160,7 +160,7 @@ private:
         }
     }
 
-    // ── 单次撮合（从一个 PriceLevel 的队头吃） ───
+    // ── Single fill execution (take from the front of a PriceLevel queue) ───
     void do_fill(Order& incoming, PriceLevel& level, double best_price, std::vector<Trade>& trades) {
         auto& resting = level.orders.front();
         uint64_t fill_qty = std::min(incoming.quantity, resting.quantity);
@@ -182,11 +182,11 @@ private:
         }
     }
 
-    // ── 撮合核心逻辑 ─────────────────────────
+    // ── Core matching logic ─────────────────────────
     void match(Order& incoming, std::vector<Trade>& trades) {
-        // bids_/asks_ 类型不同，用 lambda 包一层统一接口
-        // 注意：这里用模板 lambda，C++20 特性，C++17 也可以用下面的 if/else 替代
-        // 为清晰起见直接分支处理
+        // bids_/asks_ have different types; wrap with lambdas for a unified interface
+        // Note: Template lambda used here, a C++20 feature; can also be replaced with if/else in C++17
+        // Direct branching for clarity
         auto match_against_asks = [&]() {
             while (incoming.quantity > 0 && !asks_.empty()) {
                 auto& [best_price, best_level] = *asks_.begin();

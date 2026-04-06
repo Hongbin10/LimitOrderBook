@@ -3,13 +3,13 @@ project(order_book CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# 开启警告，帮助你养成好习惯
+# Enable warnings
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
 
-# 主程序
+# Main program
 add_executable(order_book main.cpp)
 
-# 测试程序
+# Test program
 add_executable(run_tests tests/test_orderbook.cpp)
 
 enable_testing()

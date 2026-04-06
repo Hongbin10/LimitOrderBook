@@ -1,4 +1,4 @@
-# order-book-cpp
+# Limit-Order-Book-cpp
 
 A limit order book engine implemented in C++17.
 
@@ -9,32 +9,32 @@ mkdir build && cd build
 cmake ..
 make
 
-# 运行 demo
+# Run the demo
 ./order_book
 
-# 运行所有测试
+# Run all tests
 ./run_tests
 ```
 
-## 文件结构
+## File structure
 
 ```
 src/
-  Order.h       → 订单数据结构
-  PriceLevel.h  → 同价格挂单队列
-  Trade.h       → 成交事件
-  OrderBook.h   → 核心引擎（撮合、cancel、查询）
+  Order.h       → Order data structure
+  PriceLevel.h  → Order queue at the same price level
+  Trade.h       → Trade event
+  OrderBook.h   → Core engine (matching, cancellation, querying)
 tests/
-  test_orderbook.cpp → 9个测试，覆盖所有边界case
-main.cpp        → 可运行的 demo
+  test_orderbook.cpp → 9 test cases covering edge cases
+main.cpp        → Runnable demo
 ```
 
-## 面试时可以讲的设计决策
+## Design Decisions
 
-| 问题 | 回答 |
+| Question | Answer |
 |------|------|
-| 为什么 bid/ask 用 `std::map`？ | 红黑树自动有序，`begin()` 拿最优价 O(1) |
-| 为什么 cancel 是 O(1)？ | `order_index_` 存了直接指向 list 节点的 iterator |
-| 为什么同价格的订单用 `std::list`？ | 从中间删除是 O(1)，vector 删中间是 O(n) |
-| 成交价格怎么确定？ | 以挂单方（resting order）的价格成交 |
-| price 为什么用 double？ | 简化实现；生产环境用定点数避免浮点误差 |
+| Why use `std::map` for bid/ask? | Red-black tree maintains automatic ordering; optimal price can be retrieved via `begin()` in O(1) time |
+| Why is cancel an O(1) operation? | `order_index_` stores iterators pointing directly to list nodes |
+| Why use `std::list` for orders at the same price? | Deletion from the middle is O(1), whereas vector deletion from the middle is O(n) |
+| How is the trade price determined? | Trades are executed at the price of the resting order |
+| Why is `double` used for price? | To simplify implementation; fixed-point numbers should be used in production to avoid floating-point errors |

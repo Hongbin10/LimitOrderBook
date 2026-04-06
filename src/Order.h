@@ -3,37 +3,37 @@
 #include <string>
 
 // ─────────────────────────────────────────────
-// 订单方向：买 or 卖
+// Order side: buy or sell
 // ─────────────────────────────────────────────
 enum class Side { BUY, SELL };
 
 // ─────────────────────────────────────────────
-// 订单类型
-//   Limit  = 指定价格，不成交就挂单等待
-//   Market = 不指定价格，立即以最优价成交
+// Order type
+//   Limit  = Specify a price; if not filled, wait in the order book
+//   Market = No specified price; fill immediately at the best available price
 // ─────────────────────────────────────────────
 enum class OrderType { LIMIT, MARKET };
 
 // ─────────────────────────────────────────────
-// 一张订单的完整信息
+// Complete information for a single order
 //
-// 为什么用 uint64_t 做 id？
-//   → 高频场景下 id 会很大，int 会溢出
-//   → uint64_t 可以支持 ~1.8×10^19 个订单
+// Why use uint64_t for the ID?
+//   → IDs can become extremely large in high-frequency scenarios, causing int overflow
+//   → uint64_t supports up to approximately 1.8×10^19 orders
 //
-// 为什么 quantity 也用 uint64_t？
-//   → 股数/合约数永远是正整数，不需要浮点
+// Why use uint64_t for quantity?
+//   → Share/contract counts are always positive integers; floating-point is unnecessary
 //
-// 为什么 price 用 double？
-//   → 简化实现；生产系统会用定点数避免浮点误差，
-//     但入门阶段 double 够用，面试时说得出这个trade-off即可
+// Why use double for price?
+//   → Simplifies implementation; production systems use fixed-point numbers to avoid floating-point errors,
+//     but double is sufficient for introductory use. Being able to explain this trade-off in an interview is acceptable
 // ─────────────────────────────────────────────
 struct Order {
     uint64_t  id;
     Side      side;
     OrderType type;
-    double    price;     // Market order 时此字段忽略
-    uint64_t  quantity;  // 剩余未成交数量（成交后会减少）
+    double    price;     // Ignored for market orders
+    uint64_t  quantity;  // Remaining unfilled quantity (decreases after partial fills)
 
     Order(uint64_t id, Side side, OrderType type, double price, uint64_t quantity)
         : id(id), side(side), type(type), price(price), quantity(quantity) {}

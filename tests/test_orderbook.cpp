@@ -4,7 +4,7 @@
 #include "../src/OrderBook.h"
 
 // ─────────────────────────────────────────────
-// 极简测试框架（不依赖任何库）
+// Minimal test framework (no external dependencies)
 // ─────────────────────────────────────────────
 int tests_run = 0, tests_passed = 0;
 
@@ -20,11 +20,11 @@ int tests_run = 0, tests_passed = 0;
     std::string("ASSERT_EQ: ") + std::to_string(a) + " != " + std::to_string(b)); } while(0)
 
 // ─────────────────────────────────────────────
-// 测试 1：基本 limit order 挂单
+// Test 1: Basic limit order placement without matching
 // ─────────────────────────────────────────────
 TEST(test_limit_order_no_match) {
     OrderBook book;
-    // 只有买单，没有卖单 → 不会成交，直接挂单
+    // Only buy orders, no sell orders → no execution, order added to book
     auto trades = book.add_order(Order{1, Side::BUY, OrderType::LIMIT, 100.0, 10});
     ASSERT(trades.empty());
     ASSERT_EQ(book.order_count(), 1);
@@ -32,7 +32,7 @@ TEST(test_limit_order_no_match) {
 }
 
 // ─────────────────────────────────────────────
-// 测试 2：完全成交（exact fill）
+// Test 2: Full execution (exact fill)
 // ─────────────────────────────────────────────
 TEST(test_full_match) {
     OrderBook book;
@@ -42,15 +42,15 @@ TEST(test_full_match) {
     ASSERT_EQ(trades.size(), 1);
     ASSERT_EQ(trades[0].quantity, 10);
     ASSERT_EQ(trades[0].price, 100.0);
-    // 双方都完全成交，book 应为空
+    // Both orders fully filled, book should be empty
     ASSERT_EQ(book.order_count(), 0);
     ASSERT(!book.best_bid().has_value());
     ASSERT(!book.best_ask().has_value());
 }
 
 // ─────────────────────────────────────────────
-// 测试 3：Partial fill（面试必考边界case）
-// 买 10，卖方只有 6 → 成交 6，买方剩 4 留在 book
+// Test 3: Partial fill (common edge case in interviews)
+// Buy 10, seller only has 6 → 6 filled, buyer's remaining 4 stays in book
 // ─────────────────────────────────────────────
 TEST(test_partial_fill) {
     OrderBook book;
@@ -58,32 +58,32 @@ TEST(test_partial_fill) {
     auto trades = book.add_order(Order{2, Side::SELL, OrderType::LIMIT, 100.0, 6});
 
     ASSERT_EQ(trades.size(), 1);
-    ASSERT_EQ(trades[0].quantity, 6);   // 成交了 6
-    ASSERT_EQ(book.order_count(), 1);   // 买单剩余 4 还在 book 里
-    ASSERT(*book.best_bid() == 100.0);  // 还有买单
-    ASSERT(!book.best_ask().has_value()); // 卖单完全消化
+    ASSERT_EQ(trades[0].quantity, 6);   // 6 filled
+    ASSERT_EQ(book.order_count(), 1);   // Remaining 4 of buy order in book
+    ASSERT(*book.best_bid() == 100.0);  // Buy order still exists
+    ASSERT(!book.best_ask().has_value()); // Sell order fully consumed
 }
 
 // ─────────────────────────────────────────────
-// 测试 4：多价格档位 + 价格优先撮合
-// book 里有 99 和 100 两个买价档位，新来的卖单应该先吃 100
+// Test 4: Multiple price levels + price-priority matching
+// Book has buy levels at 99 and 100; new sell order matches highest bid (100) first
 // ─────────────────────────────────────────────
 TEST(test_price_priority) {
     OrderBook book;
     book.add_order(Order{1, Side::BUY, OrderType::LIMIT,  99.0, 10});
     book.add_order(Order{2, Side::BUY, OrderType::LIMIT, 100.0, 10});
 
-    // 卖单 price=99，能与 100 和 99 都匹配，但先撮合最高买价 100
+    // Sell order at 99 can match both 100 and 99, but matches highest bid 100 first
     auto trades = book.add_order(Order{3, Side::SELL, OrderType::LIMIT, 99.0, 10});
 
     ASSERT_EQ(trades.size(), 1);
-    ASSERT_EQ(trades[0].price, 100.0);  // 成交在 100，不是 99
+    ASSERT_EQ(trades[0].price, 100.0);  // Executed at 100, not 99
     ASSERT_EQ(trades[0].buy_order_id, 2);
-    ASSERT_EQ(book.order_count(), 1);   // 99 的买单还在
+    ASSERT_EQ(book.order_count(), 1);   // Buy order at 99 remains
 }
 
 // ─────────────────────────────────────────────
-// 测试 5：Cancel order（面试考 O(1) 原理）
+// Test 5: Cancel order (O(1) mechanism often tested in interviews)
 // ─────────────────────────────────────────────
 TEST(test_cancel_order) {
     OrderBook book;
@@ -93,39 +93,39 @@ TEST(test_cancel_order) {
     bool ok = book.cancel_order(1);
     ASSERT(ok);
     ASSERT_EQ(book.order_count(), 0);
-    // price level 应该被清空
+    // Price level should be cleared
     ASSERT(!book.best_bid().has_value());
 }
 
 // ─────────────────────────────────────────────
-// 测试 6：边界case - cancel 不存在的 id
-// 不能 crash，要 gracefully 返回 false
+// Test 6: Edge case - cancel non-existent order ID
+// Should not crash; return false gracefully
 // ─────────────────────────────────────────────
 TEST(test_cancel_nonexistent) {
     OrderBook book;
     bool ok = book.cancel_order(9999);
-    ASSERT(!ok);  // 返回 false，不 crash
+    ASSERT(!ok);  // Return false, no crash
 }
 
 // ─────────────────────────────────────────────
-// 测试 7：边界case - Price level 空了自动清除
-// 成交后空 price level 不应留在 map 里
+// Test 7: Edge case - automatic cleanup of empty price levels
+// Empty price levels should not remain in the map after execution
 // ─────────────────────────────────────────────
 TEST(test_empty_level_cleanup) {
     OrderBook book;
     book.add_order(Order{1, Side::BUY, OrderType::LIMIT, 100.0, 5});
     book.add_order(Order{2, Side::SELL, OrderType::LIMIT, 100.0, 5});
-    // 完全成交后 best_bid 应为空
+    // Best bid should be empty after full execution
     ASSERT(!book.best_bid().has_value());
 }
 
 // ─────────────────────────────────────────────
-// 测试 8：Market order 立即成交
+// Test 8: Immediate execution of market order
 // ─────────────────────────────────────────────
 TEST(test_market_order) {
     OrderBook book;
     book.add_order(Order{1, Side::BUY, OrderType::LIMIT, 100.0, 10});
-    // market 卖单，不指定价格，直接吃掉最高买价
+    // Market sell order with no specified price; takes best bid directly
     auto trades = book.add_order(Order{2, Side::SELL, OrderType::MARKET, 0.0, 10});
 
     ASSERT_EQ(trades.size(), 1);
@@ -134,8 +134,8 @@ TEST(test_market_order) {
 }
 
 // ─────────────────────────────────────────────
-// 测试 9：跨多个 price level 的大单
-// 买单 qty=25，吃掉 ask@101(10) + ask@102(10)，剩 5 挂单
+// Test 9: Large order sweeping multiple price levels
+// Buy order qty=25 fills ask@101(10) + ask@102(10), remaining 5 posted to book
 // ─────────────────────────────────────────────
 TEST(test_sweep_multiple_levels) {
     OrderBook book;
@@ -144,10 +144,10 @@ TEST(test_sweep_multiple_levels) {
 
     auto trades = book.add_order(Order{3, Side::BUY, OrderType::LIMIT, 103.0, 25});
 
-    ASSERT_EQ(trades.size(), 2);      // 两笔成交
-    ASSERT_EQ(trades[0].price, 101.0); // 先吃最低卖价
+    ASSERT_EQ(trades.size(), 2);      // Two trades executed
+    ASSERT_EQ(trades[0].price, 101.0); // Takes lowest ask first
     ASSERT_EQ(trades[1].price, 102.0);
-    ASSERT_EQ(book.order_count(), 1);  // 剩余 5 挂在 bid@103
+    ASSERT_EQ(book.order_count(), 1);  // Remaining 5 posted at bid@103
 }
 
 // ─────────────────────────────────────────────
